@@ -10,6 +10,7 @@ let selectedTag = "Semua";
 let searchQuery = "";
 let readerFontScale = Number(localStorage.getItem("garden_font_scale")) || 1;
 let quoteCardStyle = "sepia";
+let selectedCoverFile = null;
 
 // ==========================================
 // 1. TEMA BACA & UKURAN HURUF
@@ -65,7 +66,6 @@ function toggleAmbientRain() {
     const AudioContext = window.AudioContext || window.webkitAudioContext;
     audioCtx = new AudioContext();
 
-    // Buat derau merah/cokelat lembut menyerupai rintik hujan
     const bufferSize = 2 * audioCtx.sampleRate;
     const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
     const output = noiseBuffer.getChannelData(0);
@@ -114,7 +114,92 @@ function toggleAmbientRain() {
 document.getElementById("toggle-rain-btn").addEventListener("click", toggleAmbientRain);
 
 // ==========================================
-// 3. FORMAT SASTRA RINGAN & UTILITAS
+// 3. KOMPRESI & UPLOAD FOTO SAMPUL (SUPABASE STORAGE)
+// ==========================================
+const coverFileInput = document.getElementById("cover-file-input");
+const coverPreviewBox = document.getElementById("cover-preview-box");
+const coverPreviewImg = document.getElementById("cover-preview-img");
+const removeCoverBtn = document.getElementById("remove-cover-btn");
+const coverPickerLabel = document.getElementById("cover-picker-label");
+
+coverFileInput.addEventListener("change", (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+
+  selectedCoverFile = file;
+  const objectUrl = URL.createObjectURL(file);
+  coverPreviewImg.src = objectUrl;
+  coverPreviewBox.classList.remove("hidden");
+  removeCoverBtn.classList.remove("hidden");
+  coverPickerLabel.textContent = "Ganti Foto Sampul";
+});
+
+removeCoverBtn.addEventListener("click", () => {
+  selectedCoverFile = null;
+  coverFileInput.value = "";
+  document.getElementById("existing-cover-url").value = "";
+  document.getElementById("post-cover-caption").value = "";
+  coverPreviewImg.src = "";
+  coverPreviewBox.classList.add("hidden");
+  removeCoverBtn.classList.add("hidden");
+  coverPickerLabel.textContent = "Tambah Foto Sampul (Opsional)";
+});
+
+function compressImageToBlob(file, maxWidth = 1400, quality = 0.82) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      let width = img.width;
+      let height = img.height;
+
+      if (width > maxWidth) {
+        height = Math.round((height * maxWidth) / width);
+        width = maxWidth;
+      }
+
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, width, height);
+
+      canvas.toBlob(
+        (blob) => {
+          if (blob) resolve(blob);
+          else reject(new Error("Gagal mengompresi gambar."));
+        },
+        "image/jpeg",
+        quality
+      );
+    };
+
+    img.onerror = () => reject(new Error("File gambar tidak dapat dibaca."));
+    img.src = url;
+  });
+}
+
+async function uploadCoverImage(file) {
+  const compressedBlob = await compressImageToBlob(file, 1400, 0.82);
+  const filePath = `${currentUser.id}/${Date.now()}.jpg`;
+
+  const { error: uploadError } = await db.storage
+    .from("post-covers")
+    .upload(filePath, compressedBlob, {
+      contentType: "image/jpeg",
+      upsert: false
+    });
+
+  if (uploadError) throw uploadError;
+
+  const { data } = db.storage.from("post-covers").getPublicUrl(filePath);
+  return data.publicUrl;
+}
+
+// ==========================================
+// 4. FORMAT SASTRA RINGAN & UTILITAS
 // ==========================================
 const formatDateID = (iso) =>
   new Date(iso).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
@@ -169,7 +254,6 @@ function stripMarkdownForExcerpt(rawText) {
     .trim();
 }
 
-// Toolbar bantu format di Studio Penulis
 window.insertFormat = (prefix, suffix) => {
   const ta = document.getElementById("post-content");
   const start = ta.selectionStart;
@@ -210,7 +294,7 @@ window.addEventListener("scroll", () => {
 });
 
 // ==========================================
-// 4. INISIALISASI & AUTENTIKASI
+// 5. INISIALISASI & AUTENTIKASI
 // ==========================================
 async function init() {
   const { data: { session } } = await db.auth.getSession();
@@ -242,7 +326,7 @@ function updateAuthUI(user) {
 }
 
 // ==========================================
-// 5. MUAT DATA, PENCARIAN & RENDER BERANDA
+// 6. MUAT DATA, PENCARIAN & RENDER BERANDA
 // ==========================================
 async function loadPosts() {
   const { data, error } = await db
@@ -281,7 +365,6 @@ window.filterByTag = (tag) => {
   renderPostList();
 };
 
-// Baca Acak (Serendipity)
 document.getElementById("random-post-btn").addEventListener("click", () => {
   const published = allPosts.filter((p) => p.is_published);
   const pool = published.length > 0 ? published : allPosts;
@@ -294,7 +377,6 @@ document.getElementById("random-post-btn").addEventListener("click", () => {
   openPost(chosen.id);
 });
 
-// Pencarian
 const searchDrawer = document.getElementById("search-drawer");
 const searchInput = document.getElementById("search-input");
 const clearSearchBtn = document.getElementById("clear-search-btn");
@@ -348,7 +430,6 @@ function renderPostList() {
     return;
   }
 
-  // Prioritaskan tulisan yang di-pin sebagai sorotan utama, atau tulisan terbaru
   const showFeatured = selectedTag === "Semua" && !searchQuery && filtered.length > 0;
   const pinnedPost = showFeatured ? filtered.find((p) => p.is_pinned) : null;
   const featuredPost = showFeatured ? (pinnedPost || filtered[0]) : null;
@@ -362,41 +443,50 @@ function renderPostList() {
     const badgeLabel = featuredPost.is_pinned ? "📌 Disematkan" : "✦ Terbaru";
 
     featuredSlot.innerHTML = `
-      <article class="editorial-card editorial-card-hover rounded-3xl p-5 sm:p-6 space-y-3.5 relative overflow-hidden animate-fade-up">
-        <div class="flex items-center justify-between text-[11px]">
-          <div class="flex items-center gap-2">
-            <span class="px-2.5 py-0.5 rounded-full bg-accent-soft text-accent font-semibold">
-              ${badgeLabel} • ${escapeHTML(featuredPost.tag || "Esai")}
-            </span>
-            ${!featuredPost.is_published ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-600 font-semibold">Draft</span>` : ""}
-          </div>
-          <span class="text-muted">${estimateReadTime(featuredPost.content)}</span>
-        </div>
-
-        <h2 onclick="openPost('${featuredPost.id}')"
-          class="font-editorial text-2xl sm:text-[28px] font-medium leading-[1.24] cursor-pointer hover:opacity-80 transition">
-          ${escapeHTML(featuredPost.title)}
-        </h2>
-
-        <p onclick="openPost('${featuredPost.id}')"
-          class="text-xs sm:text-[13px] text-muted leading-relaxed cursor-pointer">
-          ${escapeHTML(fExcerpt)}
-        </p>
-
-        <div class="pt-2 flex items-center justify-between text-xs">
-          <button onclick="openPost('${featuredPost.id}')" class="font-semibold text-accent inline-flex items-center gap-1 hover:underline">
-            <span>Baca selengkapnya</span>
-            <span>→</span>
-          </button>
-          <span class="text-[11px] text-muted">${formatDateID(featuredPost.created_at)}</span>
-        </div>
-
-        ${currentUser ? `
-          <div class="pt-3 border-t border-theme flex items-center gap-4 text-[11px]">
-            <button onclick="editPost('${featuredPost.id}')" class="text-accent font-semibold">Edit Tulisan</button>
-            <button onclick="deletePost('${featuredPost.id}')" class="text-rose-500 font-semibold">Hapus</button>
+      <article class="editorial-card editorial-card-hover rounded-3xl overflow-hidden relative animate-fade-up">
+        ${featuredPost.cover_url ? `
+          <div onclick="openPost('${featuredPost.id}')" class="cursor-pointer overflow-hidden border-b border-theme">
+            <img src="${escapeHTML(featuredPost.cover_url)}" alt="${escapeHTML(featuredPost.title)}"
+              class="w-full h-52 sm:h-64 object-cover transition-transform duration-500 hover:scale-[1.02]" />
           </div>
         ` : ""}
+
+        <div class="p-5 sm:p-6 space-y-3.5">
+          <div class="flex items-center justify-between text-[11px]">
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full bg-accent-soft text-accent font-semibold">
+                ${badgeLabel} • ${escapeHTML(featuredPost.tag || "Esai")}
+              </span>
+              ${!featuredPost.is_published ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-600 font-semibold">Draft</span>` : ""}
+            </div>
+            <span class="text-muted">${estimateReadTime(featuredPost.content)}</span>
+          </div>
+
+          <h2 onclick="openPost('${featuredPost.id}')"
+            class="font-editorial text-2xl sm:text-[28px] font-medium leading-[1.24] cursor-pointer hover:opacity-80 transition">
+            ${escapeHTML(featuredPost.title)}
+          </h2>
+
+          <p onclick="openPost('${featuredPost.id}')"
+            class="text-xs sm:text-[13px] text-muted leading-relaxed cursor-pointer">
+            ${escapeHTML(fExcerpt)}
+          </p>
+
+          <div class="pt-2 flex items-center justify-between text-xs">
+            <button onclick="openPost('${featuredPost.id}')" class="font-semibold text-accent inline-flex items-center gap-1 hover:underline">
+              <span>Baca selengkapnya</span>
+              <span>→</span>
+            </button>
+            <span class="text-[11px] text-muted">${formatDateID(featuredPost.created_at)}</span>
+          </div>
+
+          ${currentUser ? `
+            <div class="pt-3 border-t border-theme flex items-center gap-4 text-[11px]">
+              <button onclick="editPost('${featuredPost.id}')" class="text-accent font-semibold">Edit Tulisan</button>
+              <button onclick="deletePost('${featuredPost.id}')" class="text-rose-500 font-semibold">Hapus</button>
+            </div>
+          ` : ""}
+        </div>
       </article>
     `;
   } else {
@@ -405,33 +495,45 @@ function renderPostList() {
 
   container.innerHTML = regularPosts.map((post) => {
     const cleanText = stripMarkdownForExcerpt(post.content);
-    const excerpt = cleanText.slice(0, 135) + (cleanText.length > 135 ? "..." : "");
+    const excerpt = cleanText.slice(0, 125) + (cleanText.length > 125 ? "..." : "");
     return `
       <article class="editorial-card editorial-card-hover rounded-2xl p-4 sm:p-5 space-y-2.5 animate-fade-up">
-        <div class="flex items-center justify-between text-[11px] text-muted">
-          <div class="flex items-center gap-2">
-            ${post.is_pinned ? `<span class="text-accent font-semibold">📌</span>` : ""}
-            <span class="font-semibold text-accent">${escapeHTML(post.tag || "Esai")}</span>
-            <span>•</span>
-            <span>${formatDateID(post.created_at)}</span>
-            ${!post.is_published ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-600 font-semibold">Draft</span>` : ""}
+        <div class="flex items-start justify-between gap-3.5">
+          <div class="space-y-2 flex-1 min-w-0">
+            <div class="flex items-center justify-between text-[11px] text-muted">
+              <div class="flex items-center gap-2">
+                ${post.is_pinned ? `<span class="text-accent font-semibold">📌</span>` : ""}
+                <span class="font-semibold text-accent">${escapeHTML(post.tag || "Esai")}</span>
+                <span>•</span>
+                <span>${formatDateID(post.created_at)}</span>
+                ${!post.is_published ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-600 font-semibold">Draft</span>` : ""}
+              </div>
+              ${!post.cover_url ? `<span>${estimateReadTime(post.content)}</span>` : ""}
+            </div>
+
+            <h3 onclick="openPost('${post.id}')"
+              class="font-editorial text-xl font-medium leading-snug cursor-pointer hover:opacity-80 transition">
+              ${escapeHTML(post.title)}
+            </h3>
+
+            <p onclick="openPost('${post.id}')" class="text-xs text-muted leading-relaxed cursor-pointer">
+              ${escapeHTML(excerpt)}
+            </p>
           </div>
-          <span>${estimateReadTime(post.content)}</span>
+
+          ${post.cover_url ? `
+            <img onclick="openPost('${post.id}')" src="${escapeHTML(post.cover_url)}" alt="${escapeHTML(post.title)}"
+              class="w-20 h-20 sm:w-24 sm:h-24 rounded-xl object-cover border border-theme shrink-0 cursor-pointer mt-1" />
+          ` : ""}
         </div>
 
-        <h3 onclick="openPost('${post.id}')"
-          class="font-editorial text-xl font-medium leading-snug cursor-pointer hover:opacity-80 transition">
-          ${escapeHTML(post.title)}
-        </h3>
-
-        <p onclick="openPost('${post.id}')" class="text-xs text-muted leading-relaxed cursor-pointer">
-          ${escapeHTML(excerpt)}
-        </p>
-
         ${currentUser ? `
-          <div class="pt-2.5 border-t border-theme flex items-center gap-4 text-[11px]">
-            <button onclick="editPost('${post.id}')" class="text-accent font-medium">Edit</button>
-            <button onclick="deletePost('${post.id}')" class="text-rose-500 font-medium">Hapus</button>
+          <div class="pt-2.5 border-t border-theme flex items-center justify-between text-[11px]">
+            <div class="flex items-center gap-4">
+              <button onclick="editPost('${post.id}')" class="text-accent font-medium">Edit</button>
+              <button onclick="deletePost('${post.id}')" class="text-rose-500 font-medium">Hapus</button>
+            </div>
+            ${post.cover_url ? `<span class="text-muted">${estimateReadTime(post.content)}</span>` : ""}
           </div>
         ` : ""}
       </article>
@@ -440,7 +542,7 @@ function renderPostList() {
 }
 
 // ==========================================
-// 6. MODE BACA PENUH, REKOMENDASI & CATATAN PINGGIR
+// 7. MODE BACA PENUH (#post=id)
 // ==========================================
 window.openPost = (id) => {
   window.location.hash = `post=${id}`;
@@ -469,6 +571,27 @@ function handleHashRoute() {
     document.getElementById("reader-date").textContent = formatDateID(post.created_at);
     document.getElementById("reader-readtime").textContent = estimateReadTime(post.content);
     document.getElementById("reader-title").textContent = post.title;
+
+    // Tampilkan Foto Sampul Editorial & Caption Puitis jika ada
+    const coverWrap = document.getElementById("reader-cover-wrap");
+    const coverImg = document.getElementById("reader-cover-img");
+    const coverCap = document.getElementById("reader-cover-caption");
+
+    if (post.cover_url) {
+      coverImg.src = post.cover_url;
+      coverImg.alt = post.title;
+      coverWrap.classList.remove("hidden");
+      if (post.cover_caption && post.cover_caption.trim()) {
+        coverCap.textContent = post.cover_caption.trim();
+        coverCap.classList.remove("hidden");
+      } else {
+        coverCap.classList.add("hidden");
+      }
+    } else {
+      coverWrap.classList.add("hidden");
+      coverImg.src = "";
+    }
+
     document.getElementById("reader-body").innerHTML = renderLiteraryContent(post.content);
 
     applyReaderFontSize();
@@ -518,7 +641,7 @@ function renderRelatedPosts(currentPost) {
   `).join("");
 }
 
-// Catatan Pinggir Pembaca (Margin Notes)
+// Catatan Pinggir Pembaca
 async function loadApprovedMarginNotes(postId) {
   const listEl = document.getElementById("approved-notes-list");
   listEl.innerHTML = "";
@@ -573,7 +696,6 @@ document.getElementById("margin-note-form").addEventListener("submit", async (e)
   }
 });
 
-// Moderasi Catatan Pinggir di Studio Penulis
 async function loadPendingMarginNotes() {
   const box = document.getElementById("pending-notes-box");
   const listEl = document.getElementById("pending-notes-list");
@@ -637,7 +759,7 @@ document.getElementById("bottom-share-btn").addEventListener("click", function (
 });
 
 // ==========================================
-// 7. GENERATOR KARTU KUTIPAN (CANVAS STORY PNG)
+// 8. GENERATOR KARTU KUTIPAN (CANVAS STORY PNG)
 // ==========================================
 const quoteModal = document.getElementById("quote-modal");
 const quoteSelect = document.getElementById("quote-paragraph-select");
@@ -714,18 +836,15 @@ function drawQuoteCanvas() {
   ctx.fillStyle = pal.bg;
   ctx.fillRect(0, 0, W, H);
 
-  // Bingkai kartu tengah
   ctx.fillStyle = pal.card;
   ctx.beginPath();
   ctx.roundRect(96, 280, W - 192, H - 560, 48);
   ctx.fill();
 
-  // Tanda petik besar dekoratif
   ctx.fillStyle = pal.accent;
   ctx.font = "600 140px Georgia, serif";
   ctx.fillText("“", 165, 450);
 
-  // Isi kutipan
   ctx.fillStyle = pal.text;
   ctx.font = "400 54px Georgia, serif";
   const quoteText = quoteTextarea.value.trim() || activePost.title;
@@ -736,7 +855,6 @@ function drawQuoteCanvas() {
     y += 82;
   });
 
-  // Garis pemisah & judul tulisan
   ctx.strokeStyle = pal.accent;
   ctx.lineWidth = 4;
   ctx.beginPath();
@@ -767,7 +885,7 @@ document.getElementById("download-quote-btn").addEventListener("click", () => {
 });
 
 // ==========================================
-// 8. STUDIO PENULIS (SIMPAN, EDIT & HAPUS)
+// 9. STUDIO PENULIS (SIMPAN, EDIT & HAPUS)
 // ==========================================
 const contentTextarea = document.getElementById("post-content");
 const liveWordStats = document.getElementById("live-word-stats");
@@ -783,38 +901,51 @@ document.getElementById("post-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!currentUser) return;
 
-  const id = document.getElementById("post-id").value;
-  const isPinned = document.getElementById("post-pinned").checked;
-  const payload = {
-    user_id: currentUser.id,
-    title: document.getElementById("post-title").value.trim(),
-    tag: document.getElementById("post-tag").value,
-    is_published: document.getElementById("post-status").value === "true",
-    is_pinned: isPinned,
-    content: contentTextarea.value.trim()
-  };
-
   const btn = document.getElementById("save-post-btn");
   btn.disabled = true;
-  btn.textContent = "Menyimpan...";
 
-  // Jika tulisan ini disematkan, lepas sematan tulisan lain agar hanya 1 yang utama
-  if (isPinned) {
-    await db.from("posts").update({ is_pinned: false }).eq("user_id", currentUser.id);
-  }
+  try {
+    let finalCoverUrl = document.getElementById("existing-cover-url").value || null;
+    if (selectedCoverFile) {
+      btn.textContent = "Mengunggah foto...";
+      finalCoverUrl = await uploadCoverImage(selectedCoverFile);
+    }
 
-  const { error } = id
-    ? await db.from("posts").update(payload).eq("id", id)
-    : await db.from("posts").insert(payload);
+    btn.textContent = "Menyimpan...";
+    const id = document.getElementById("post-id").value;
+    const isPinned = document.getElementById("post-pinned").checked;
+    const coverCaption = finalCoverUrl
+      ? document.getElementById("post-cover-caption").value.trim()
+      : null;
 
-  btn.disabled = false;
-  btn.textContent = "Terbitkan Tulisan";
+    const payload = {
+      user_id: currentUser.id,
+      title: document.getElementById("post-title").value.trim(),
+      tag: document.getElementById("post-tag").value,
+      is_published: document.getElementById("post-status").value === "true",
+      is_pinned: isPinned,
+      cover_url: finalCoverUrl,
+      cover_caption: coverCaption || null,
+      content: contentTextarea.value.trim()
+    };
 
-  if (error) {
-    alert("Gagal menyimpan: " + error.message);
-  } else {
+    if (isPinned) {
+      await db.from("posts").update({ is_pinned: false }).eq("user_id", currentUser.id);
+    }
+
+    const { error } = id
+      ? await db.from("posts").update(payload).eq("id", id)
+      : await db.from("posts").insert(payload);
+
+    if (error) throw error;
+
     resetEditor();
     await loadPosts();
+  } catch (err) {
+    alert("Gagal menyimpan: " + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = document.getElementById("post-id").value ? "Simpan Perubahan" : "Terbitkan Tulisan";
   }
 });
 
@@ -831,6 +962,24 @@ window.editPost = (id) => {
   contentTextarea.value = post.content;
   updateLiveWordStats();
 
+  selectedCoverFile = null;
+  coverFileInput.value = "";
+  if (post.cover_url) {
+    document.getElementById("existing-cover-url").value = post.cover_url;
+    document.getElementById("post-cover-caption").value = post.cover_caption || "";
+    coverPreviewImg.src = post.cover_url;
+    coverPreviewBox.classList.remove("hidden");
+    removeCoverBtn.classList.remove("hidden");
+    coverPickerLabel.textContent = "Ganti Foto Sampul";
+  } else {
+    document.getElementById("existing-cover-url").value = "";
+    document.getElementById("post-cover-caption").value = "";
+    coverPreviewImg.src = "";
+    coverPreviewBox.classList.add("hidden");
+    removeCoverBtn.classList.add("hidden");
+    coverPickerLabel.textContent = "Tambah Foto Sampul (Opsional)";
+  }
+
   document.getElementById("editor-heading").textContent = "Mengedit Tulisan";
   document.getElementById("save-post-btn").textContent = "Simpan Perubahan";
   document.getElementById("cancel-edit-btn").classList.remove("hidden");
@@ -843,6 +992,16 @@ function resetEditor() {
   document.getElementById("post-pinned").checked = false;
   contentTextarea.value = "";
   updateLiveWordStats();
+
+  selectedCoverFile = null;
+  coverFileInput.value = "";
+  document.getElementById("existing-cover-url").value = "";
+  document.getElementById("post-cover-caption").value = "";
+  coverPreviewImg.src = "";
+  coverPreviewBox.classList.add("hidden");
+  removeCoverBtn.classList.add("hidden");
+  coverPickerLabel.textContent = "Tambah Foto Sampul (Opsional)";
+
   document.getElementById("editor-heading").textContent = "Studio Menulis";
   document.getElementById("save-post-btn").textContent = "Terbitkan Tulisan";
   document.getElementById("cancel-edit-btn").classList.add("hidden");
@@ -857,7 +1016,7 @@ window.deletePost = async (id) => {
 };
 
 // ==========================================
-// 9. MODAL LOGIN PENULIS
+// 10. MODAL LOGIN PENULIS
 // ==========================================
 const loginModal = document.getElementById("login-modal");
 document.getElementById("open-login-btn").addEventListener("click", () => loginModal.classList.remove("hidden"));
