@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>Ruang Tulis — Esai & Catatan</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Lora:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; transition: background-color 0.25s, color 0.25s; }
+    .font-serif-book { font-family: 'Lora', Georgia, serif; }
+    /* Tema Baca */
+    body.theme-sepia { background-color: #f7f3e9; color: #2c2620; }
+    body.theme-light { background-color: #ffffff; color: #18181b; }
+    body.theme-dark  { background-color: #121212; color: #e4e4e7; }
+
+    .card-surface { transition: background-color 0.25s, border-color 0.25s; }
+    body.theme-sepia .card-surface { background-color: #efe9da; border-color: #dfd6c3; }
+    body.theme-light .card-surface { background-color: #f8fafc; border-color: #e2e8f0; }
+    body.theme-dark  .card-surface { background-color: #1c1c1f; border-color: #2c2c31; }
+  </style>
+</head>
+<body class="theme-sepia min-h-screen antialiased selection:bg-amber-500/20">
+
+  <div class="max-w-xl mx-auto px-5 pt-8 pb-20">
+    <!-- Header -->
+    <header class="flex items-start justify-between gap-4 pb-6 border-b border-current/10">
+      <div>
+        <h1 id="site-title" class="font-serif-book text-2xl font-semibold tracking-tight cursor-pointer">
+          Ruang Tulis
+        </h1>
+        <p class="text-xs opacity-65 mt-1">Kumpulan esai pendek, cerita, dan catatan perjalanan.</p>
+      </div>
+
+      <!-- Pengatur Tema Baca -->
+      <div class="flex items-center gap-1.5 pt-1">
+        <button onclick="setTheme('sepia')" title="Tema Kertas"
+          class="w-6 h-6 rounded-full bg-[#f7f3e9] border border-stone-400 shadow-sm"></button>
+        <button onclick="setTheme('light')" title="Tema Terang"
+          class="w-6 h-6 rounded-full bg-white border border-slate-300 shadow-sm"></button>
+        <button onclick="setTheme('dark')" title="Tema Malam"
+          class="w-6 h-6 rounded-full bg-[#121212] border border-zinc-600 shadow-sm"></button>
+      </div>
+    </header>
+
+    <!-- Panel Admin Penulis (Muncul setelah login) -->
+    <section id="writer-panel" class="hidden my-6 card-surface border rounded-2xl p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <span id="editor-heading" class="text-xs font-semibold uppercase tracking-wider opacity-75">✍️ Tulis Baru</span>
+        <div class="flex items-center gap-3 text-xs">
+          <button id="cancel-edit-btn" type="button" class="hidden text-amber-600 font-medium">Batal Edit</button>
+          <button id="logout-btn" type="button" class="text-rose-500 font-medium">Keluar</button>
+        </div>
+      </div>
+
+      <form id="post-form" class="space-y-2.5 text-sm">
+        <input type="hidden" id="post-id" />
+        <input type="text" id="post-title" placeholder="Judul tulisan..." required
+          class="w-full bg-transparent border border-current/20 rounded-xl px-3.5 py-2 font-serif-book font-semibold outline-none focus:border-amber-600" />
+
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <select id="post-tag" class="bg-transparent border border-current/20 rounded-xl px-3 py-2 outline-none">
+            <option value="Esai" class="text-black">Esai</option>
+            <option value="Cerita" class="text-black">Cerita</option>
+            <option value="Refleksi" class="text-black">Refleksi</option>
+            <option value="Catatan" class="text-black">Catatan</option>
+          </select>
+
+          <select id="post-status" class="bg-transparent border border-current/20 rounded-xl px-3 py-2 outline-none">
+            <option value="true" class="text-black">Terbitkan (Publik)</option>
+            <option value="false" class="text-black">Simpan Draft (Privat)</option>
+          </select>
+        </div>
+
+        <textarea id="post-content" rows="7" placeholder="Mulai menulis di sini... (Gunakan baris kosong untuk paragraf baru)" required
+          class="w-full bg-transparent border border-current/20 rounded-xl px-3.5 py-2.5 font-serif-book text-sm leading-relaxed outline-none focus:border-amber-600"></textarea>
+
+        <button type="submit" id="save-post-btn"
+          class="w-full bg-amber-700 hover:bg-amber-800 text-white font-medium text-xs py-2.5 rounded-xl transition">
+          Simpan & Terbitkan
+        </button>
+      </form>
+    </section>
+
+    <!-- Tampilan Daftar Tulisan -->
+    <main id="list-view" class="mt-6 space-y-5">
+      <div id="tag-filters" class="flex flex-wrap gap-1.5 text-xs"></div>
+      <div id="posts-container" class="space-y-3"></div>
+    </main>
+
+    <!-- Tampilan Baca Penuh (Single Post) -->
+    <article id="reader-view" class="hidden mt-6 space-y-5">
+      <div class="flex items-center justify-between text-xs">
+        <button id="back-to-list" class="font-medium opacity-75 hover:opacity-100">← Semua Tulisan</button>
+        <button id="share-post-btn" class="px-3 py-1 rounded-full card-surface border font-medium">
+          🔗 Salin Link
+        </button>
+      </div>
+
+      <div class="pt-2 space-y-2">
+        <div class="flex items-center gap-2 text-xs opacity-65">
+          <span id="reader-tag" class="font-semibold"></span>
+          <span>•</span>
+          <span id="reader-date"></span>
+          <span>•</span>
+          <span id="reader-readtime"></span>
+        </div>
+        <h2 id="reader-title" class="font-serif-book text-2xl sm:text-3xl font-semibold leading-snug"></h2>
+      </div>
+
+      <div id="reader-body" class="font-serif-book text-[16px] leading-[1.85] space-y-4 pt-2 border-t border-current/10"></div>
+    </article>
+
+    <!-- Footer & Tombol Login Penulis -->
+    <footer class="mt-16 pt-6 border-t border-current/10 flex items-center justify-between text-xs opacity-60">
+      <span>Ditulis pelan-pelan.</span>
+      <button id="open-login-btn" class="hover:opacity-100 underline">✎ Mode Penulis</button>
+    </footer>
+  </div>
+
+  <!-- Modal Login Penulis -->
+  <div id="login-modal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-5 z-50">
+    <div class="bg-zinc-900 text-zinc-100 border border-zinc-800 rounded-2xl p-5 w-full max-w-xs space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-semibold">Login Penulis</h3>
+        <button id="close-login-btn" class="text-zinc-400 text-lg leading-none">×</button>
+      </div>
+      <form id="login-form" class="space-y-2.5 text-xs">
+        <input type="email" id="login-email" placeholder="Email Supabase" required
+          class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 outline-none" />
+        <input type="password" id="login-password" placeholder="Password" required
+          class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 outline-none" />
+        <p id="login-error" class="hidden text-rose-400 text-[11px]"></p>
+        <button type="submit" class="w-full bg-amber-600 text-white font-semibold py-2 rounded-xl">Masuk</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
