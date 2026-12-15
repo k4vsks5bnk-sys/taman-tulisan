@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Ruang Tulis" />
   <title>Ruang Tulis — Esai, Cerita & Catatan</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -14,7 +15,7 @@
   <style>
     :root {
       --bg-page: #f6f1e7;
-      --bg-elevated: rgba(255, 252, 245, 0.78);
+      --bg-elevated: rgba(246, 241, 231, 0.84);
       --bg-card: #efe8d8;
       --border-subtle: rgba(68, 56, 42, 0.12);
       --text-primary: #231f1a;
@@ -25,7 +26,7 @@
 
     body.theme-light {
       --bg-page: #fafaf9;
-      --bg-elevated: rgba(255, 255, 255, 0.82);
+      --bg-elevated: rgba(250, 250, 249, 0.86);
       --bg-card: #ffffff;
       --border-subtle: rgba(24, 24, 27, 0.09);
       --text-primary: #18181b;
@@ -36,7 +37,7 @@
 
     body.theme-dark {
       --bg-page: #0f0f11;
-      --bg-elevated: rgba(22, 22, 26, 0.82);
+      --bg-elevated: rgba(15, 15, 17, 0.86);
       --bg-card: #17171a;
       --border-subtle: rgba(255, 255, 255, 0.09);
       --text-primary: #ececef;
@@ -45,9 +46,7 @@
       --accent-soft: rgba(224, 159, 90, 0.14);
     }
 
-    * {
-      -webkit-tap-highlight-color: transparent;
-    }
+    * { -webkit-tap-highlight-color: transparent; }
 
     body {
       font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -89,7 +88,7 @@
     .bg-accent-soft { background-color: var(--accent-soft); }
     .border-theme { border-color: var(--border-subtle); }
 
-    /* Drop cap elegan pada paragraf pembuka di mode baca */
+    /* Drop cap elegan pada paragraf pembuka */
     .article-prose p:first-of-type::first-letter {
       font-family: 'Newsreader', Georgia, serif;
       float: left;
@@ -101,7 +100,14 @@
       color: var(--accent);
     }
 
-    /* Sembunyikan scrollbar horizontal pada filter kategori di iPhone */
+    .article-prose blockquote {
+      border-left: 2.5px solid var(--accent);
+      padding-left: 1rem;
+      font-style: italic;
+      color: var(--text-secondary);
+      margin: 1.25rem 0;
+    }
+
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
@@ -109,28 +115,46 @@
       from { opacity: 0; transform: translateY(8px); }
       to { opacity: 1; transform: translateY(0); }
     }
-    .animate-fade-up {
-      animation: fadeUp 0.35s ease forwards;
-    }
+    .animate-fade-up { animation: fadeUp 0.35s ease forwards; }
   </style>
 </head>
 <body class="min-h-screen antialiased selection:bg-amber-500/20">
 
-  <!-- Reading Progress Bar (Muncul saat membaca tulisan) -->
+  <!-- Reading Progress Bar -->
   <div id="reading-progress-wrap" class="hidden fixed top-0 left-0 right-0 h-[3px] z-50 bg-transparent">
     <div id="reading-progress-bar" class="h-full bg-accent transition-all duration-100 ease-out" style="width: 0%"></div>
   </div>
 
   <!-- Sticky Top Navigation Bar -->
   <nav class="sticky top-0 z-40 glass-bar">
-    <div class="max-w-2xl mx-auto px-5 h-14 flex items-center justify-between gap-3">
+    <div class="max-w-2xl mx-auto px-5 h-14 flex items-center justify-between gap-2">
       <button id="brand-home-btn" class="flex items-center gap-2.5 text-left group">
         <span class="w-2 h-2 rounded-full bg-accent inline-block transition-transform group-hover:scale-125"></span>
         <span class="font-editorial text-lg font-medium tracking-tight">Ruang Tulis</span>
       </button>
 
-      <div class="flex items-center gap-2">
-        <!-- Tombol Toggle Pencarian -->
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <!-- Tombol Ambient Suara Hujan -->
+        <button id="toggle-rain-btn" title="Suara Rintik Hujan"
+          class="p-2 rounded-full border border-theme text-muted hover:opacity-100 transition active:scale-95 flex items-center gap-1">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/>
+            <path d="M16 14v6"/><path d="M8 14v6"/><path d="M12 16v6"/>
+          </svg>
+          <span id="rain-status-dot" class="hidden w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+        </button>
+
+        <!-- Tombol Baca Acak -->
+        <button id="random-post-btn" title="Baca tulisan acak"
+          class="p-2 rounded-full border border-theme text-muted hover:opacity-100 transition active:scale-95">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22"/>
+            <path d="m18 2 4 4-4 4"/><path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2"/>
+            <path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8"/><path d="m18 14 4 4-4 4"/>
+          </svg>
+        </button>
+
+        <!-- Tombol Pencarian -->
         <button id="toggle-search-btn" title="Cari tulisan"
           class="p-2 rounded-full border border-theme text-muted hover:opacity-100 transition active:scale-95">
           <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -138,14 +162,14 @@
           </svg>
         </button>
 
-        <!-- Pengatur Tema Baca (Sepia, Light, Dark) -->
+        <!-- Pengatur Tema Baca -->
         <div class="flex items-center gap-1.5 px-2 py-1.5 rounded-full border border-theme">
           <button onclick="setTheme('sepia')" id="btn-theme-sepia" title="Kertas Hangat"
-            class="w-4 h-4 rounded-full bg-[#f6f1e7] border border-stone-400 transition-transform"></button>
+            class="w-3.5 h-3.5 rounded-full bg-[#f6f1e7] border border-stone-400 transition-transform"></button>
           <button onclick="setTheme('light')" id="btn-theme-light" title="Terang"
-            class="w-4 h-4 rounded-full bg-white border border-zinc-300 transition-transform"></button>
+            class="w-3.5 h-3.5 rounded-full bg-white border border-zinc-300 transition-transform"></button>
           <button onclick="setTheme('dark')" id="btn-theme-dark" title="Malam"
-            class="w-4 h-4 rounded-full bg-[#121214] border border-zinc-600 transition-transform"></button>
+            class="w-3.5 h-3.5 rounded-full bg-[#121214] border border-zinc-600 transition-transform"></button>
         </div>
       </div>
     </div>
@@ -162,7 +186,7 @@
 
   <div class="max-w-2xl mx-auto px-5 pt-8 pb-24">
 
-    <!-- Hero Header Editorial (Hanya tampil di beranda) -->
+    <!-- Hero Header Editorial -->
     <header id="hero-header" class="mb-8 space-y-2.5 animate-fade-up">
       <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">Digital Garden & Jurnal</p>
       <h1 class="font-editorial text-3xl sm:text-4xl font-medium leading-[1.18] tracking-tight">
@@ -174,7 +198,7 @@
     </header>
 
     <!-- Studio Penulis Privat (Muncul setelah login) -->
-    <section id="writer-panel" class="hidden mb-8 editorial-card rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-sm animate-fade-up">
+    <section id="writer-panel" class="hidden mb-8 editorial-card rounded-2xl p-4 sm:p-5 space-y-4 shadow-sm animate-fade-up">
       <div class="flex items-center justify-between pb-2.5 border-b border-theme">
         <div class="flex items-center gap-2">
           <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
@@ -191,7 +215,7 @@
         <input type="text" id="post-title" placeholder="Judul tulisan..." required
           class="w-full bg-transparent border-b border-theme py-2 font-editorial text-xl sm:text-2xl font-medium outline-none focus:border-amber-600 placeholder:opacity-45" />
 
-        <div class="grid grid-cols-2 gap-2.5 text-xs">
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
           <select id="post-tag" class="bg-transparent border border-theme rounded-xl px-3 py-2 outline-none">
             <option value="Esai" class="text-black">Kategori: Esai</option>
             <option value="Cerita" class="text-black">Kategori: Cerita</option>
@@ -200,12 +224,26 @@
           </select>
 
           <select id="post-status" class="bg-transparent border border-theme rounded-xl px-3 py-2 outline-none">
-            <option value="true" class="text-black">Status: Terbitkan</option>
-            <option value="false" class="text-black">Status: Draft Privat</option>
+            <option value="true" class="text-black">Terbitkan</option>
+            <option value="false" class="text-black">Draft Privat</option>
           </select>
+
+          <label class="col-span-2 sm:col-span-1 flex items-center justify-center gap-2 border border-theme rounded-xl px-3 py-2 cursor-pointer select-none">
+            <input type="checkbox" id="post-pinned" class="accent-amber-600 rounded" />
+            <span>📌 Sematkan</span>
+          </label>
         </div>
 
-        <textarea id="post-content" rows="8" placeholder="Tuangkan pikiranmu di sini...&#10;&#10;Gunakan baris kosong (Enter 2×) untuk membuat paragraf baru." required
+        <!-- Toolbar Format Sastra Ringan -->
+        <div class="flex items-center gap-1.5 text-[11px] text-muted">
+          <span class="opacity-70 mr-1">Format:</span>
+          <button type="button" onclick="insertFormat('**', '**')" class="px-2 py-0.5 rounded border border-theme font-bold">B</button>
+          <button type="button" onclick="insertFormat('*', '*')" class="px-2 py-0.5 rounded border border-theme italic">I</button>
+          <button type="button" onclick="insertLinePrefix('> ')" class="px-2 py-0.5 rounded border border-theme">“ Kutipan</button>
+          <button type="button" onclick="insertDivider()" class="px-2 py-0.5 rounded border border-theme">* * *</button>
+        </div>
+
+        <textarea id="post-content" rows="8" placeholder="Tuangkan pikiranmu di sini...&#10;&#10;Gunakan baris kosong untuk paragraf baru, **tebal**, *miring*, atau > untuk kutipan." required
           class="w-full bg-transparent border border-theme rounded-xl p-3.5 font-editorial text-[16px] leading-[1.8] outline-none focus:border-amber-600 placeholder:opacity-40"></textarea>
 
         <div class="flex items-center justify-between pt-1">
@@ -216,6 +254,14 @@
           </button>
         </div>
       </form>
+
+      <!-- Antrean Moderasi Catatan Pinggir Pembaca -->
+      <div id="pending-notes-box" class="hidden pt-3 border-t border-theme space-y-2">
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-accent">
+          💌 Catatan Pinggir Menunggu Persetujuan
+        </p>
+        <div id="pending-notes-list" class="space-y-2"></div>
+      </div>
     </section>
 
     <!-- Beranda: Filter & Daftar Tulisan -->
@@ -225,7 +271,7 @@
         <span id="post-count-label" class="text-[11px] text-muted shrink-0"></span>
       </div>
 
-      <!-- Kartu Sorotan Tulisan Terbaru -->
+      <!-- Kartu Sorotan (Disematkan / Terbaru) -->
       <div id="featured-post-slot"></div>
 
       <!-- Daftar Tulisan Lainnya -->
@@ -235,22 +281,28 @@
     <!-- Tampilan Baca Penuh (Single Post Reader) -->
     <article id="reader-view" class="hidden animate-fade-up">
       <!-- Bar Kontrol Baca -->
-      <div class="flex items-center justify-between gap-2 pb-6 mb-6 border-b border-theme">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-6 mb-6 border-b border-theme">
         <button id="back-to-list" class="inline-flex items-center gap-1.5 text-xs font-medium text-muted hover:opacity-100 transition py-1">
           <span>←</span>
-          <span>Kembali ke Daftar</span>
+          <span>Daftar Tulisan</span>
         </button>
 
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-1.5 sm:gap-2">
           <!-- Kontrol Ukuran Huruf -->
           <div class="inline-flex items-center rounded-full border border-theme text-[11px] font-medium overflow-hidden">
-            <button id="font-smaller-btn" title="Perkecil huruf" class="px-2.5 py-1 hover:bg-black/5 dark:hover:bg-white/5">A-</button>
+            <button id="font-smaller-btn" title="Perkecil huruf" class="px-2.5 py-1 hover:bg-black/5">A-</button>
             <span class="opacity-20">|</span>
-            <button id="font-larger-btn" title="Perbesar huruf" class="px-2.5 py-1 hover:bg-black/5 dark:hover:bg-white/5">A+</button>
+            <button id="font-larger-btn" title="Perbesar huruf" class="px-2.5 py-1 hover:bg-black/5">A+</button>
           </div>
 
+          <!-- Tombol Buat Kartu Kutipan -->
+          <button id="open-quote-maker-btn"
+            class="inline-flex items-center gap-1 px-3 py-1 rounded-full editorial-card text-xs font-medium active:scale-95 transition">
+            <span>✦ Kartu Kutipan</span>
+          </button>
+
           <button id="share-post-btn"
-            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full editorial-card text-xs font-medium active:scale-95 transition">
+            class="inline-flex items-center gap-1 px-3 py-1 rounded-full editorial-card text-xs font-medium active:scale-95 transition">
             <span>Salin Link</span>
           </button>
         </div>
@@ -272,18 +324,51 @@
       <!-- Isi Artikel -->
       <div id="reader-body" class="article-prose font-editorial text-[17px] sm:text-[18.5px] leading-[1.9] space-y-5"></div>
 
-      <!-- Ornamen Penutup Artikel -->
+      <!-- Ornamen Penutup & Aksi -->
       <div class="mt-12 pt-8 border-t border-theme flex flex-col items-center text-center space-y-4">
         <span class="font-editorial italic text-sm text-muted">~ Selesai dibaca ~</span>
-        <div class="flex items-center gap-3">
-          <button id="bottom-back-btn" class="px-4 py-2 rounded-full editorial-card text-xs font-medium active:scale-95 transition">
-            ← Baca Tulisan Lain
+        <div class="flex flex-wrap justify-center items-center gap-2.5">
+          <button id="bottom-quote-btn" class="px-4 py-2 rounded-full editorial-card text-xs font-medium active:scale-95 transition">
+            ✦ Simpan Kartu Kutipan
           </button>
           <button id="bottom-share-btn" class="px-4 py-2 rounded-full bg-accent text-white text-xs font-medium active:scale-95 transition">
             Bagikan Tulisan Ini
           </button>
         </div>
       </div>
+
+      <!-- Bagian Catatan Pinggir dari Pembaca (Margin Notes) -->
+      <section class="mt-12 pt-8 border-t border-theme space-y-5">
+        <div>
+          <h3 class="font-editorial text-xl font-medium">Catatan Pinggir Pembaca</h3>
+          <p class="text-xs text-muted mt-0.5">Tinggalkan kesan singkat atau sepatah dua patah kata setelah membaca.</p>
+        </div>
+
+        <form id="margin-note-form" class="editorial-card rounded-2xl p-4 space-y-2.5 text-xs">
+          <input type="text" id="note-sender" placeholder="Namamu (opsional, default: Pembaca)" maxlength="40"
+            class="w-full bg-transparent border-b border-theme py-1.5 outline-none focus:border-amber-600" />
+          <textarea id="note-message" rows="2" placeholder="Tulis catatan pinggir di sini..." required maxlength="300"
+            class="w-full bg-transparent py-1 outline-none resize-none leading-relaxed"></textarea>
+          <div class="flex items-center justify-between pt-1">
+            <span id="note-feedback" class="text-[11px] text-accent"></span>
+            <button type="submit" id="send-note-btn"
+              class="bg-accent text-white font-semibold px-4 py-1.5 rounded-xl active:scale-95 transition">
+              Kirim Catatan
+            </button>
+          </div>
+        </form>
+
+        <div id="approved-notes-list" class="space-y-2.5"></div>
+      </section>
+
+      <!-- Rekomendasi Tulisan Terkait -->
+      <section id="related-posts-section" class="hidden mt-12 pt-8 border-t border-theme space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="font-editorial text-xl font-medium">Bacaan Selanjutnya</h3>
+          <button id="bottom-back-btn" class="text-xs text-accent font-medium hover:underline">Lihat Semua →</button>
+        </div>
+        <div id="related-posts-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+      </section>
     </article>
 
     <!-- Footer Minimalis -->
@@ -295,7 +380,48 @@
     </footer>
   </div>
 
-  <!-- Modal Login Penulis (Bottom-sheet di iPhone, Centered di Desktop) -->
+  <!-- Modal Generator Kartu Kutipan (Quote-to-Image) -->
+  <div id="quote-modal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-5 z-50">
+    <div class="bg-zinc-900 text-zinc-100 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl p-5 w-full max-w-md space-y-4 max-h-[92vh] overflow-y-auto">
+      <div class="w-10 h-1 bg-zinc-700 rounded-full mx-auto sm:hidden"></div>
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-semibold">Buat Kartu Kutipan Story</h3>
+          <p class="text-[11px] text-zinc-400">Pilih paragraf atau sunting kalimat untuk disimpan jadi gambar.</p>
+        </div>
+        <button id="close-quote-modal" class="w-7 h-7 rounded-full bg-zinc-800 text-zinc-400 flex items-center justify-center">×</button>
+      </div>
+
+      <!-- Pilihan Paragraf Cepat -->
+      <div class="space-y-1.5 text-xs">
+        <label class="text-[11px] text-zinc-400">Pilih Paragraf dari Tulisan:</label>
+        <select id="quote-paragraph-select" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 outline-none text-zinc-200"></select>
+      </div>
+
+      <textarea id="quote-custom-text" rows="3" maxlength="260"
+        class="w-full bg-zinc-950 border border-zinc-800 rounded-xl p-3 font-editorial text-sm leading-relaxed outline-none focus:border-amber-500"></textarea>
+
+      <!-- Pilihan Tema Kartu & Preview Canvas -->
+      <div class="flex items-center justify-between text-xs">
+        <span class="text-zinc-400">Gaya Kartu:</span>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="setQuoteCardStyle('sepia')" class="px-2.5 py-1 rounded-lg bg-[#f6f1e7] text-[#231f1a] font-medium">Kertas</button>
+          <button type="button" onclick="setQuoteCardStyle('dark')" class="px-2.5 py-1 rounded-lg bg-[#141416] text-zinc-100 border border-zinc-700 font-medium">Malam</button>
+          <button type="button" onclick="setQuoteCardStyle('amber')" class="px-2.5 py-1 rounded-lg bg-[#3b2313] text-[#f7e7ce] font-medium">Senja</button>
+        </div>
+      </div>
+
+      <div class="flex justify-center bg-zinc-950 rounded-2xl p-3 border border-zinc-800">
+        <canvas id="quote-canvas" width="1080" height="1920" class="w-44 h-auto rounded-xl shadow-lg"></canvas>
+      </div>
+
+      <button id="download-quote-btn" class="w-full bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs py-3 rounded-xl transition">
+        ⬇ Simpan Gambar Kartu (PNG)
+      </button>
+    </div>
+  </div>
+
+  <!-- Modal Login Penulis -->
   <div id="login-modal" class="hidden fixed inset-0 bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-5 z-50">
     <div class="bg-zinc-900 text-zinc-100 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl p-6 w-full max-w-sm space-y-4 pb-8 sm:pb-6">
       <div class="w-10 h-1 bg-zinc-700 rounded-full mx-auto sm:hidden mb-1"></div>
