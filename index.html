@@ -212,8 +212,32 @@
 
       <form id="post-form" class="space-y-3">
         <input type="hidden" id="post-id" />
+        <input type="hidden" id="existing-cover-url" />
+
         <input type="text" id="post-title" placeholder="Judul tulisan..." required
           class="w-full bg-transparent border-b border-theme py-2 font-editorial text-xl sm:text-2xl font-medium outline-none focus:border-amber-600 placeholder:opacity-45" />
+
+        <!-- Unggah Foto Sampul Editorial -->
+        <div class="border border-dashed border-theme rounded-xl p-3 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <label for="cover-file-input"
+              class="inline-flex items-center gap-1.5 text-xs font-medium text-accent cursor-pointer hover:underline">
+              <span>📷</span>
+              <span id="cover-picker-label">Tambah Foto Sampul (Opsional)</span>
+            </label>
+            <button type="button" id="remove-cover-btn" class="hidden text-[11px] text-rose-500 font-medium hover:underline">
+              Hapus Foto
+            </button>
+            <input type="file" id="cover-file-input" accept="image/*" class="hidden" />
+          </div>
+
+          <div id="cover-preview-box" class="hidden space-y-2">
+            <img id="cover-preview-img" src="" alt="Preview sampul"
+              class="w-full max-h-52 object-cover rounded-lg border border-theme" />
+            <input type="text" id="post-cover-caption" placeholder="Tulis caption puitis untuk foto ini (opsional)..."
+              class="w-full bg-transparent border-b border-theme py-1 font-editorial italic text-xs outline-none focus:border-amber-600 placeholder:opacity-50" />
+          </div>
+        </div>
 
         <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
           <select id="post-tag" class="bg-transparent border border-theme rounded-xl px-3 py-2 outline-none">
@@ -309,7 +333,7 @@
       </div>
 
       <!-- Kepala Artikel -->
-      <header class="space-y-3.5 mb-8">
+      <header class="space-y-3.5 mb-7">
         <div class="flex flex-wrap items-center gap-2 text-xs text-muted">
           <span id="reader-tag" class="px-2.5 py-0.5 rounded-full bg-accent-soft text-accent font-semibold"></span>
           <span>•</span>
@@ -320,6 +344,15 @@
 
         <h1 id="reader-title" class="font-editorial text-3xl sm:text-[38px] font-medium leading-[1.2] tracking-tight"></h1>
       </header>
+
+      <!-- Foto Sampul Editorial & Caption Puitis -->
+      <figure id="reader-cover-wrap" class="hidden mb-8 space-y-2.5">
+        <div class="overflow-hidden rounded-2xl border border-theme shadow-sm">
+          <img id="reader-cover-img" src="" alt="" class="w-full max-h-[440px] object-cover" />
+        </div>
+        <figcaption id="reader-cover-caption"
+          class="hidden font-editorial italic text-xs sm:text-[13px] text-muted text-center px-3"></figcaption>
+      </figure>
 
       <!-- Isi Artikel -->
       <div id="reader-body" class="article-prose font-editorial text-[17px] sm:text-[18.5px] leading-[1.9] space-y-5"></div>
